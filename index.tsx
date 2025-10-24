@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { GoogleGenAI, Type } from "@google/genai";
+import './src/index.css';
 
 const App = () => {
   const [description, setDescription] = useState('');
@@ -42,42 +43,6 @@ const App = () => {
       6.  **Formato:** Responda estritamente no formato JSON definido pelo schema, sem nenhum texto, markdown ou explicação adicional.
   `;
 
-  async function classifyProduct(productDescription) {
-    if (!process.env.API_KEY) {
-      throw new Error("A variável de ambiente API_KEY não está configurada.");
-    }
-    
-    const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
-
-    try {
-      // FIX: Removed erroneous backslash from the start of the template literal for 'contents'.
-      const response = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
-        contents: `Classifique o seguinte produto para ICMS-ST: "${productDescription}"`,
-        config: {
-          systemInstruction,
-          responseMimeType: "application/json",
-          responseSchema: classificationSchema,
-          temperature: 0.1
-        },
-      });
-
-      const jsonText = response.text.trim();
-      return JSON.parse(jsonText);
-    } catch (err) {
-      console.error("Erro na chamada da API Gemini:", err);
-      if (err instanceof Error) {
-          if (err.message.includes('429')) {
-               throw new Error("A API está sobrecarregada. Por favor, tente novamente em alguns instantes.");
-          }
-          if (err.message.toLowerCase().includes('json')) {
-              throw new Error("A resposta da IA não estava no formato esperado. Tente refazer a pergunta.");
-          }
-      }
-      throw new Error("Não foi possível obter a classificação. Verifique a descrição do produto e tente novamente.");
-    }
-  }
-
   const handleClassify = async (e) => {
     e.preventDefault();
     if (!description.trim()) {
@@ -90,7 +55,20 @@ const App = () => {
     setClassification(null);
 
     try {
-      const result = await classifyProduct(description);
+      const response = await fetch('/.netlify/functions/classify', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ productDescription: description }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || `HTTP error! status: ${response.status}`);
+      }
+
+      const result = await response.json();
       setClassification(result);
     } catch (err) {
       if (err instanceof Error) {
